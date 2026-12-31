@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>点睛 — 中式民俗恐怖交互原型</title>
+<style>
+  :root {
+    --bg: #080706;
+    --panel: rgba(16, 13, 11, 0.88);
+    --border: rgba(168, 135, 92, 0.28);
+    --gold: #d1a96c;
+    --gold-dim: #8c6d42;
+    --paper: #e6dfd1;
+    --crimson: #8f1d1d;
+    --crimson-bright: #c92a2a;
+    --cold: #9cb4c9;
+    --ink: #0a0909;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--paper);
+    font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+    overflow: hidden;
+  }
+
+  #app {
+    position: relative;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #070606;
+  }
+
+  /* 顶部状态栏 */
+  #hud-top {
+    position: relative;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 14px;
+    background: linear-gradient(180deg, rgba(6,5,5,0.95) 0%, rgba(6,5,5,0.6) 100%);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .hud-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .stat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stat-label {
+    color: var(--gold-dim);
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+
+  .meter {
+    width: 78px;
+    height: 7px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(209,169,108,0.28);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .meter-fill {
+    height: 100%;
+    width: 100%;
+    transition: width 0.25s linear, background-color 0.3s;
+  }
+
+  #incense-fill { background: linear-gradient(90deg, #b83b28, #e89b43); }
+  #dread-fill { background: linear-gradient(90deg, #4b5c6e, #b82929); width: 0%; }
+
+  #clock-badge {
+    padding: 2px 9px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--gold);
+    letter-spacing: 1.5px;
+    background: rgba(20,15,11,0.75);
+    font-size: 12px;
+  }
+
+  .icon-btn {
+    background: rgba(28, 22, 18, 0.85);
+    border: 1px solid var(--border);
+    color: var(--paper);
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .icon-btn:hover { background: rgba(70, 50, 35, 0.85); border-color: var(--gold); }
+
+  /* 中间舞台 */
+  #stage {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 48%, #211812 0%, #0d0a09 62%, #050404 100%);
+  }
+
+  /* 四个视角 */
+  .view-scene {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.38s ease, transform 0.38s ease;
+    transform: scale(1.015);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .view-scene.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+  }
+
+  /* === PNG 美术资源图层槽位（加载成功后自动覆盖 SVG 占位） === */
+  .asset-bg-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 1;
+    display: none;
+    pointer-events: none;
+  }
+  .asset-bg-img.loaded { display: block; }
+
+  .asset-prop-img {
+    position: absolute;
+    object-fit: contain;
+    z-index: 3;
+    display: none;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .asset-prop-img.loaded { display: block; }
+
+  .asset-char-img {
+    position: absolute;
+    bottom: 2%;
+    height: 76%;
+    max-width: 72%;
+    object-fit: contain;
+    z-index: 4;
+    display: none;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+  }
+  .asset-char-img.loaded { display: block; }
+
+  #slot-mirror-img {
+    top: 13%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 142px;
+    height: 158px;
+    z-index: 3;
+  }
+  #slot-lamp-img {
+    bottom: 34%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 76px;
+    height: 86px;
+    z-index: 4;
+  }
+  #slot-cloth-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 2px 2px 6px 6px;
+    display: none;
+    pointer-events: none;
+  }
+  #slot-cloth-img.loaded { display: block; }
+  #red-cloth.has-img {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+  #red-cloth.has-img .cloth-glyph { display: none; }
+
+  #slot-boy-blank, #slot-boy-eyes { left: 56%; transform: translateX(-50%); }
+  #slot-girl-blank, #slot-girl-eyes { left: 44%; transform: translateX(-50%); }
+
+  #slot-incense-img {
+    bottom: 26%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 240px;
+    height: 240px;
+    z-index: 3;
+  }
+  #slot-note-img {
+    bottom: 22%;
+    left: 16%;
+    width: 120px;
+    height: 92px;
+    transform: rotate(-12deg);
+    z-index: 4;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  #slot-cg-shoes-img, #slot-cg-mirror-img, #slot-cg-dawn-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+    pointer-events: none;
+  }
+  #slot-cg-shoes-img.loaded, #slot-cg-mirror-img.loaded, #slot-cg-dawn-img.loaded { display: block; }
+  #slot-cg-dawn-img { z-index: 22; }
+
+  .svg-fallback.hidden-by-img { opacity: 0; pointer-events: none; }
+
+  /* 素材槽位管理弹窗 */
+  .asset-list {
+    max-height: 52vh;
+    overflow-y: auto;
+    text-align: left;
+    margin: 12px 0 16px;
+    border: 1px solid rgba(209,169,108,0.22);
+    border-radius: 6px;
+    background: rgba(8,6,5,0.65);
+  }
+  .asset-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 12px;
+  }
+  .asset-row:last-child { border-bottom: none; }
+  .asset-row-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .asset-row-name { color: #f0e4ce; }
+  .asset-row-path { color: #8c7b65; font-size: 11px; font-family: monospace; word-break: break-all; }
+  .asset-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    border: 1px solid rgba(168,135,92,0.35);
+    color: #bfb09a;
+    white-space: nowrap;
+  }
+  .asset-badge.ok {
+    border-color: rgba(114,196,136,0.7);
+    color: #9be0ad;
+    background: rgba(24,58,34,0.6);
+  }
+  .asset-upload-label {
+    padding: 3px 8px;
+    border: 1px solid rgba(209,169,108,0.45);
+    border-radius: 4px;
+    color: #ebd6b2;
+    cursor: pointer;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .asset-upload-label:hover { background: rgba(70,50,35,0.7); }
+
+  .scene-svg {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    max-width: 980px;
+    display: block;
+  }
+
+  /* 氛围叠加层：雨、烛火、闪电、暗角 */
+  #rain-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+    opacity: 0.45;
+  }
+
+  #lamp-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 11;
+    background: radial-gradient(circle at 50% 56%, rgba(255, 168, 76, 0.19) 0%, rgba(180, 90, 28, 0.08) 28%, rgba(5, 4, 4, 0.58) 68%, rgba(2, 2, 2, 0.9) 100%);
+    transition: opacity 0.45s ease;
+    animation: flicker 3.2s infinite ease-in-out;
+  }
+
+  #lamp-glow.dim {
+    opacity: 0.32;
+    filter: brightness(0.4);
+  }
+
+  #lamp-glow.out {
+    background: #020202;
+    opacity: 0.99;
+    animation: none;
+  }
+
+  @keyframes flicker {
+    0%, 100% { transform: scale(1); opacity: 0.96; }
+    22% { transform: scale(1.018); opacity: 0.86; }
+    48% { transform: scale(0.992); opacity: 1; }
+    71% { transform: scale(1.012); opacity: 0.9; }
+  }
+
+  #lightning-flash {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 25%, rgba(220, 236, 255, 0.88), rgba(130, 162, 204, 0.5) 55%, rgba(18, 25, 38, 0.2));
+    opacity: 0;
+    pointer-events: none;
+    z-index: 25;
+  }
+
+  #grain-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 12;
+    opacity: 0.07;
+    background-image:
+      repeating-radial-gradient(circle at 0 0, rgba(255,255,255,0.2) 0, transparent 2px);
+    background-size: 6px 6px;
+  }
+
+  #dawn-tint {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 13;
+    background: linear-gradient(180deg, rgba(164, 194, 214, 0.28) 0%, rgba(235, 212, 178, 0.16) 65%, transparent 100%);
+    opacity: 0;
+    transition: opacity 2.2s ease;
+  }
+
+  /* 交互热区提示 */
+  .hotspot {
+    cursor: pointer;
+    transition: filter 0.2s, transform 0.2s;
+  }
+  .hotspot:hover {
+    filter: drop-shadow(0 0 8px rgba(232, 185, 110, 0.55));
+  }
+
+  .action-chip {
+    position: absolute;
+    z-index: 20;
+    padding: 8px 15px;
+    background: rgba(18, 12, 10, 0.88);
+    border: 1px solid rgba(209, 169, 108, 0.55);
+    color: var(--paper);
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    letter-spacing: 1px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.65);
+    transition: transform 0.15s, background 0.2s, border-color 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .action-chip:hover { background: rgba(78, 28, 24, 0.92); border-color: #f0c27d; transform: translateY(-1px); }
+  .action-chip:active { transform: scale(0.96); }
+  .action-chip.danger {
+    border-color: rgba(201, 42, 42, 0.85);
+    background: rgba(68, 14, 14, 0.92);
+    color: #ffd6d6;
+  }
+  .action-chip.danger:hover { background: rgba(120, 20, 20, 0.95); }
+  .action-chip.safe {
+    border-color: rgba(156, 180, 201, 0.8);
+    background: rgba(20, 32, 44, 0.92);
+    color: #dcebf7;
+  }
+  .action-chip.hidden { display: none; }
+
+  /* 红布拖拽层 */
+  #mirror-cloth-wrap {
+    position: absolute;
+    top: 14%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 138px;
+    height: 150px;
+    z-index: 16;
+    cursor: grab;
+    touch-action: none;
+  }
+  #mirror-cloth-wrap:active { cursor: grabbing; }
+
+  #red-cloth {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 112px;
+    background: linear-gradient(170deg, #9f1b1b 0%, #761212 58%, #4d0a0a 100%);
+    border: 1px solid #d19b58;
+    border-top: 4px solid #590c0c;
+    box-shadow: 0 10px 22px rgba(0,0,0,0.75);
+    border-radius: 2px 2px 6px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(235, 198, 128, 0.45);
+    font-size: 28px;
+    letter-spacing: 2px;
+    transition: transform 0.12s ease-out;
+  }
+
+  /* 供桌：划火柴互动板 */
+  #match-tray {
+    position: absolute;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: rgba(14, 10, 8, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.75);
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 94%;
+  }
+
+  #strike-bar {
+    position: relative;
+    width: 168px;
+    height: 36px;
+    background: linear-gradient(90deg, #3c2618, #57331d, #3c2618);
+    border: 1px solid #9d7448;
+    border-radius: 4px;
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: #e9d2b0;
+    letter-spacing: 1px;
+  }
+  #strike-progress {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0%;
+    background: linear-gradient(90deg, rgba(201,60,28,0.45), rgba(255,180,75,0.7));
+    transition: width 0.15s ease;
+    pointer-events: none;
+  }
+  #strike-bar span { position: relative; z-index: 2; }
+
+  /* 底部字幕与视角栏 */
+  #hud-bottom {
+    position: relative;
+    z-index: 30;
+    background: linear-gradient(0deg, rgba(5,4,4,0.98) 0%, rgba(10,8,7,0.9) 100%);
+    border-top: 1px solid var(--border);
+    padding: 8px 12px 10px;
+    flex-shrink: 0;
+  }
+
+  #subtitle-box {
+    min-height: 28px;
+    text-align: center;
+    font-size: 14px;
+    color: #ede3d2;
+    letter-spacing: 0.8px;
+    margin-bottom: 8px;
+    line-height: 1.45;
+    padding: 0 8px;
+  }
+  #subtitle-box.eerie {
+    color: #ff9c9c;
+    text-shadow: 0 0 10px rgba(201, 42, 42, 0.55);
+  }
+  #subtitle-box.hint {
+    color: #e8cb8e;
+  }
+
+  #nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .nav-btn {
+    position: relative;
+    background: rgba(24, 18, 15, 0.9);
+    border: 1px solid rgba(168, 135, 92, 0.32);
+    color: #c9bca7;
+    padding: 7px 13px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+  .nav-btn:hover { border-color: var(--gold); color: #fff; }
+  .nav-btn.active {
+    background: rgba(84, 24, 20, 0.85);
+    border-color: var(--gold);
+    color: #fff3dd;
+    box-shadow: 0 0 12px rgba(209, 169, 108, 0.25);
+  }
+  .nav-btn .alert-dot {
+    display: none;
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff3b3b;
+    box-shadow: 0 0 8px #ff3b3b;
+    animation: pulse-dot 0.8s infinite alternate;
+  }
+  .nav-btn.has-alert .alert-dot { display: block; }
+
+  @keyframes pulse-dot {
+    from { transform: scale(0.8); opacity: 0.7; }
+    to { transform: scale(1.25); opacity: 1; }
+  }
+
+  /* 弹窗/标题/结局/纸条遮罩 */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5, 4, 4, 0.92);
+    backdrop-filter: blur(4px);
+    padding: 18px;
+  }
+  .overlay.hidden { display: none; }
+
+  .modal-card {
+    width: 100%;
+    max-width: 470px;
+    background: linear-gradient(180deg, #17120e 0%, #0d0a09 100%);
+    border: 1px solid rgba(209, 169, 108, 0.42);
+    border-radius: 10px;
+    padding: 26px 24px;
+    text-align: center;
+    box-shadow: 0 18px 60px rgba(0,0,0,0.85);
+  }
+
+  .game-title {
+    margin: 0 0 8px;
+    font-size: 46px;
+    letter-spacing: 14px;
+    color: #f3e6cf;
+    text-shadow: 0 0 18px rgba(180, 32, 32, 0.55);
+    padding-left: 14px;
+  }
+
+  .rules-box {
+    text-align: left;
+    margin: 16px 0 20px;
+    padding: 12px 16px;
+    background: rgba(255,255,255,0.03);
+    border-left: 3px solid var(--crimson-bright);
+    color: #d6c8b2;
+    font-size: 13.5px;
+    line-height: 1.75;
+  }
+
+  .rules-box b { color: #ff9c9c; }
+
+  .primary-btn {
+    background: linear-gradient(180deg, #9a2020 0%, #681212 100%);
+    border: 1px solid #d4a66a;
+    color: #fff4df;
+    padding: 10px 28px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 15px;
+    letter-spacing: 3px;
+    transition: transform 0.15s, filter 0.2s;
+  }
+  .primary-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+
+  /* 泛黄旧纸条样式 */
+  .note-paper {
+    background: #d8c79d;
+    color: #2b1f14;
+    padding: 20px;
+    border-radius: 4px;
+    text-align: left;
+    line-height: 1.85;
+    box-shadow: inset 0 0 28px rgba(84, 56, 28, 0.45);
+    font-size: 14.5px;
+    margin-bottom: 18px;
+    border: 1px solid #967c4f;
+  }
+  .note-paper .blood-ink {
+    color: #8c1111;
+    font-weight: bold;
+  }
+
+  /* 吹灯全黑结局演出层 */
+  #blackout-cutscene {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: #020202;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+  }
+  #blackout-cutscene.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  #cutscene-svg {
+    width: 100%;
+    height: 100%;
+    max-width: 900px;
+    opacity: 0;
+    transition: opacity 0.08s linear;
+  }
+  #cutscene-caption {
+    position: absolute;
+    bottom: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 90%;
+    max-width: 560px;
+    text-align: center;
+    font-size: 17px;
+    letter-spacing: 2px;
+    color: #ffe3e3;
+    text-shadow: 0 0 12px rgba(200, 30, 30, 0.8);
+  }
+
+  /* 最终点睛抉择浮层 */
+  #finale-choice {
+    position: absolute;
+    bottom: 16%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    background: rgba(12, 8, 8, 0.92);
+    border: 1px solid rgba(201, 42, 42, 0.75);
+    padding: 14px 18px;
+    border-radius: 8px;
+    box-shadow: 0 0 35px rgba(160, 20, 20, 0.45);
+    width: 90%;
+    max-width: 420px;
+  }
+  #finale-choice.hidden { display: none; }
+  .choice-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  #ending-unlocks {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--gold-dim);
+    letter-spacing: 1px;
+  }
+
+  .shake {
+    animation: shake-anim 0.35s linear;
+  }
+  @keyframes shake-anim {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-5px, 2px); }
+    40% { transform: translate(5px, -3px); }
+    60% { transform: translate(-4px, -2px); }
+    80% { transform: translate(4px, 3px); }
+  }
+
+  @media (max-width: 600px) {
+    .game-title { font-size: 36px; letter-spacing: 10px; }
+    .meter { width: 56px; }
+    #subtitle-box { font-size: 13px; }
+    .nav-btn { padding: 6px 10px; font-size: 12px; }
+    #mirror-cloth-wrap { width: 112px; height: 124px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 顶部状态 -->
+  <header id="hud-top">
+    <div class="hud-group">
+      <div id="clock-badge">丑时一刻</div>
+      <div class="stat">
+        <span class="stat-label">香火</span>
+        <div class="meter"><div id="incense-fill" class="meter-fill"></div></div>
+      </div>
+      <div class="stat">
+        <span class="stat-label">惊惧</span>
+        <div class="meter"><div id="dread-fill" class="meter-fill"></div></div>
+      </div>
+    </div>
+    <div class="hud-group">
+      <span id="inventory-tag" style="font-size:12px;color:#e8c587;"></span>
+      <button id="asset-btn" class="icon-btn" type="button">素材槽</button>
+      <button id="mute-btn" class="icon-btn" type="button">音效: 开</button>
+      <button id="restart-btn" class="icon-btn" type="button">重来</button>
+    </div>
+  </header>
+
+  <!-- 核心舞台 -->
+  <main id="stage">
+    <canvas id="rain-canvas"></canvas>
+    <div id="lamp-glow"></div>
+    <div id="grain-overlay"></div>
+    <div id="dawn-tint"></div>
+    <div id="lightning-flash"></div>
+    <img id="slot-cg-dawn-img" alt="真结局天明 CG 槽位" />
+
+    <!-- 视角1：正堂（铜镜、红布、长明灯、黑漆棺木） -->
+    <section id="view-front" class="view-scene active" aria-label="正堂">
+      <img id="slot-bg-front" class="asset-bg-img" alt="正堂底图槽位" />
+      <img id="slot-mirror-img" class="asset-prop-img" alt="古旧铜镜槽位" />
+      <img id="slot-lamp-img" class="asset-prop-img" alt="长明油灯槽位" />
+      <svg id="svg-front" class="scene-svg svg-fallback" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <radialGradient id="lanternGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#f2f6ff" stop-opacity="0.8"/>
+            <stop offset="100%" stop-color="#8aa3bf" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="flameGrad" cx="50%" cy="65%" r="55%">
+            <stop offset="0%" stop-color="#fff9d6"/>
+            <stop offset="45%" stop-color="#ffb142"/>
+            <stop offset="100%" stop-color="#c93b18" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <!-- 后墙与木格窗 -->
+        <rect width="800" height="500" fill="#17120f"/>
+        <rect x="0" y="340" width="800" height="160" fill="#100c0a"/>
+        <path d="M0 340 L800 340" stroke="#2c221b" stroke-width="3"/>
+        <!-- 木墙板纹理 -->
+        <g stroke="#221a14" stroke-width="1.5">
+          <line x1="120" y1="0" x2="120" y2="340"/>
+          <line x1="260" y1="0" x2="260" y2="340"/>
+          <line x1="540" y1="0" x2="540" y2="340"/>
+          <line x1="680" y1="0" x2="680" y2="340"/>
+        </g>
+        <!-- 两侧白灯笼 -->
+        <g>
+          <circle cx="165" cy="110" r="65" fill="url(#lanternGlow)" opacity="0.28"/>
+          <line x1="165" y1="0" x2="165" y2="68" stroke="#5b534c" stroke-width="2"/>
+          <ellipse cx="165" cy="108" rx="30" ry="38" fill="#d8dde0" stroke="#858c91" stroke-width="1.5"/>
+          <text x="165" y="116" text-anchor="middle" fill="#1d2226" font-size="22" font-weight="bold">奠</text>
+          <rect x="151" y="66" width="28" height="7" fill="#2e2a28"/>
+          <rect x="151" y="143" width="28" height="7" fill="#2e2a28"/>
+
+          <circle cx="635" cy="110" r="65" fill="url(#lanternGlow)" opacity="0.28"/>
+          <line x1="635" y1="0" x2="635" y2="68" stroke="#5b534c" stroke-width="2"/>
+          <ellipse cx="635" cy="108" rx="30" ry="38" fill="#d8dde0" stroke="#858c91" stroke-width="1.5"/>
+          <text x="635" y="116" text-anchor="middle" fill="#1d2226" font-size="22" font-weight="bold">奠</text>
+          <rect x="621" y="66" width="28" height="7" fill="#2e2a28"/>
+          <rect x="621" y="143" width="28" height="7" fill="#2e2a28"/>
+        </g>
+        <!-- 铜镜框与镜面（正中上方） -->
+        <g transform="translate(400, 145)">
+          <rect x="-56" y="-66" width="112" height="122" rx="6" fill="#3a2c1c" stroke="#7d5d35" stroke-width="4"/>
+          <rect x="-46" y="-56" width="92" height="102" fill="#465359"/>
+          <!-- 镜中诡异倒影（仅在红布滑落时可见） -->
+          <g id="mirror-ghost" opacity="0.18">
+            <ellipse cx="0" cy="-6" rx="22" ry="28" fill="#dfd9cd"/>
+            <circle cx="-11" cy="2" r="5" fill="#c92a2a" opacity="0.7"/>
+            <circle cx="11" cy="2" r="5" fill="#c92a2a" opacity="0.7"/>
+            <circle cx="-8" cy="-10" r="2.8" fill="#090808"/>
+            <circle cx="8" cy="-10" r="2.8" fill="#090808"/>
+            <line x1="-8" y1="-8" x2="-8" y2="12" stroke="#090808" stroke-width="1.6"/>
+            <line x1="8" y1="-8" x2="8" y2="14" stroke="#090808" stroke-width="1.6"/>
+          </g>
+          <!-- 斜向反光 -->
+          <polygon points="-46,-56 -10,-56 -46,8" fill="rgba(255,255,255,0.08)"/>
+        </g>
+        <!-- 黑漆棺木（堂屋后中） -->
+        <g>
+          <polygon points="270,295 530,295 552,360 248,360" fill="#130f0e" stroke="#2f241c" stroke-width="2"/>
+          <rect x="248" y="360" width="304" height="20" fill="#0c0908"/>
+          <text x="400" y="335" text-anchor="middle" fill="#6b5231" font-size="22" opacity="0.65">福</text>
+        </g>
+        <!-- 供桌 -->
+        <rect x="210" y="310" width="380" height="22" fill="#2c1d13" stroke="#533925" stroke-width="2"/>
+        <rect x="235" y="332" width="330" height="168" fill="#1e130c" stroke="#3b2618" stroke-width="2"/>
+        <rect x="260" y="332" width="280" height="90" fill="#5e1616" opacity="0.72"/>
+        <!-- 长明灯（案头正中） -->
+        <g id="oil-lamp-svg" transform="translate(400, 290)">
+          <ellipse cx="0" cy="18" rx="22" ry="6" fill="#5c4223"/>
+          <path d="M-16 14 Q0 28 16 14 L10 0 L-10 0 Z" fill="#7c5b30" stroke="#a67c46" stroke-width="1"/>
+          <g id="lamp-flame">
+            <ellipse cx="0" cy="-16" rx="18" ry="26" fill="url(#flameGrad)"/>
+            <path d="M0 -34 Q9 -15 0 -4 Q-9 -15 0 -34 Z" fill="#ffd97d"/>
+            <path d="M0 -24 Q4 -13 0 -7 Q-4 -13 0 -24 Z" fill="#fffdf0"/>
+          </g>
+        </g>
+        <!-- 供桌左侧小香炉剪影 -->
+        <g transform="translate(310, 294)">
+          <path d="M-18 16 L18 16 L14 2 L-14 2 Z" fill="#464234" stroke="#756c50"/>
+          <line x1="-6" y1="2" x2="-6" y2="-22" stroke="#5f4e3c" stroke-width="2"/>
+          <line x1="0" y1="2" x2="0" y2="-24" stroke="#5f4e3c" stroke-width="2"/>
+          <line x1="6" y1="2" x2="6" y2="-20" stroke="#5f4e3c" stroke-width="2"/>
+        </g>
+      </svg>
+
+      <!-- 可拖拽/点击的红布 -->
+      <div id="mirror-cloth-wrap" title="向上拖拽或点击，把红布重新盖住铜镜">
+        <div id="red-cloth"><img id="slot-cloth-img" alt="蒙镜红布槽位" /><span class="cloth-glyph">寿</span></div>
+      </div>
+
+      <button id="take-cloth-btn" class="action-chip safe hidden" style="top: 15%; right: 6%;">取下红布留用</button>
+    </section>
+
+    <!-- 视角2：左墙角（纸童） -->
+    <section id="view-left" class="view-scene" aria-label="左角纸童">
+      <img id="slot-bg-left" class="asset-bg-img" alt="左墙角底图槽位" />
+      <img id="slot-boy-blank" class="asset-char-img" alt="纸扎童男空白无瞳槽位" />
+      <img id="slot-boy-eyes" class="asset-char-img" alt="纸扎童男微瞳异常槽位" style="opacity:0;" />
+      <svg id="svg-left" class="scene-svg svg-fallback" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+        <rect width="800" height="500" fill="#12100f"/>
+        <polygon points="0,0 280,80 280,390 0,500" fill="#1a1512"/>
+        <polygon points="280,80 800,80 800,390 280,390" fill="#141110"/>
+        <line x1="280" y1="80" x2="280" y2="390" stroke="#2c231c" stroke-width="3"/>
+        <!-- 窗外暴雨暗格 -->
+        <rect x="40" y="95" width="150" height="175" fill="#0d1520" stroke="#362a21" stroke-width="6"/>
+        <g stroke="#2a211b" stroke-width="4">
+          <line x1="115" y1="95" x2="115" y2="270"/>
+          <line x1="40" y1="155" x2="190" y2="155"/>
+          <line x1="40" y1="215" x2="190" y2="215"/>
+        </g>
+        <!-- 纸扎童男 -->
+        <g id="paper-boy" transform="translate(460, 170)">
+          <!-- 竹骨影 -->
+          <polygon points="-58,95 58,95 76,275 -76,275" fill="#2d4c54" stroke="#18272b" stroke-width="2"/>
+          <path d="M-58,95 L-100,190 L-82,204 L-48,132" fill="#264047" stroke="#18272b" stroke-width="2"/>
+          <path d="M58,95 L100,190 L82,204 L48,132" fill="#264047" stroke="#18272b" stroke-width="2"/>
+          <!-- 纸手 -->
+          <circle cx="-91" cy="198" r="11" fill="#e5dfd3"/>
+          <circle cx="91" cy="198" r="11" fill="#e5dfd3"/>
+          <!-- 衣领 -->
+          <path d="M-24,95 L0,145 L24,95" fill="none" stroke="#c7beb0" stroke-width="4"/>
+          <!-- 惨白纸脸 -->
+          <ellipse cx="0" cy="40" rx="44" ry="52" fill="#e6e0d4" stroke="#9d9589" stroke-width="1.5"/>
+          <!-- 黑瓜皮帽 -->
+          <path d="M-42,18 Q0,-34 42,18 Z" fill="#171414"/>
+          <circle cx="0" cy="-10" r="6" fill="#7a1c1c"/>
+          <!-- 圆红腮红 -->
+          <circle cx="-24" cy="50" r="10" fill="#c9302c" opacity="0.78"/>
+          <circle cx="24" cy="50" r="10" fill="#c9302c" opacity="0.78"/>
+          <!-- 嘴 -->
+          <path d="M-10,70 Q0,75 10,70" fill="none" stroke="#8f2121" stroke-width="2.5"/>
+          <!-- 眼睛：空白无瞳（异常时会微微泛黑） -->
+          <ellipse cx="-16" cy="36" rx="9" ry="5" fill="#f5f1e8" stroke="#c2b9aa" stroke-width="1"/>
+          <ellipse cx="16" cy="36" rx="9" ry="5" fill="#f5f1e8" stroke="#c2b9aa" stroke-width="1"/>
+          <g id="boy-eyes" opacity="0">
+            <circle cx="-16" cy="36" r="2.2" fill="#090808"/>
+            <circle cx="16" cy="36" r="2.2" fill="#090808"/>
+          </g>
+          <!-- 纸鞋 -->
+          <ellipse cx="-26" cy="276" rx="18" ry="8" fill="#1f1b1a"/>
+          <ellipse cx="26" cy="276" rx="18" ry="8" fill="#1f1b1a"/>
+        </g>
+      </svg>
+    </section>
+
+    <!-- 视角3：右墙角（纸女 — 核心恐怖点） -->
+    <section id="view-right" class="view-scene" aria-label="右角纸女">
+      <img id="slot-bg-right" class="asset-bg-img" alt="右墙角底图槽位" />
+      <img id="slot-girl-blank" class="asset-char-img" alt="纸扎童女空白无瞳槽位" />
+      <img id="slot-girl-eyes" class="asset-char-img" alt="纸扎童女点睛淌墨泪槽位" style="opacity:0;" />
+      <svg id="svg-right" class="scene-svg svg-fallback" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+        <rect width="800" height="500" fill="#120e0e"/>
+        <polygon points="800,0 520,80 520,390 800,500" fill="#1c1412"/>
+        <polygon points="0,80 520,80 520,390 0,390" fill="#15100f"/>
+        <line x1="520" y1="80" x2="520" y2="390" stroke="#2f221c" stroke-width="3"/>
+        <!-- 墙上斑驳旧喜符 -->
+        <rect x="615" y="135" width="44" height="108" fill="#7d1f1b" opacity="0.55" stroke="#3d0f0d"/>
+        <!-- 纸扎童女 -->
+        <g id="paper-girl" transform="translate(345, 165)">
+          <!-- 红衣身躯 -->
+          <polygon points="-58,95 58,95 82,280 -82,280" fill="#7d2224" stroke="#330e0f" stroke-width="2"/>
+          <path d="M-58,95 L-102,195 L-84,208 L-48,132" fill="#6b1c1e" stroke="#330e0f" stroke-width="2"/>
+          <path d="M58,95 L102,195 L84,208 L48,132" fill="#6b1c1e" stroke="#330e0f" stroke-width="2"/>
+          <circle cx="-93" cy="202" r="11" fill="#e6e0d4"/>
+          <circle cx="93" cy="202" r="11" fill="#e6e0d4"/>
+          <path d="M-24,95 L0,148 L24,95" fill="none" stroke="#d4c5b2" stroke-width="4"/>
+          <!-- 发髻 -->
+          <circle cx="-38" cy="4" r="18" fill="#141111"/>
+          <circle cx="38" cy="4" r="18" fill="#141111"/>
+          <circle cx="-38" cy="4" r="5" fill="#c9302c"/>
+          <circle cx="38" cy="4" r="5" fill="#c9302c"/>
+          <!-- 惨白纸脸 -->
+          <ellipse cx="0" cy="40" rx="46" ry="54" fill="#ebe4d8" stroke="#9e9588" stroke-width="1.5"/>
+          <path d="M-45,20 Q0,-22 45,20 Q20,2 0,14 Q-20,2 -45,20 Z" fill="#141111"/>
+          <!-- 刺眼圆红腮红 -->
+          <circle cx="-26" cy="52" r="11" fill="#d12a27" opacity="0.86"/>
+          <circle cx="26" cy="52" r="11" fill="#d12a27" opacity="0.86"/>
+          <!-- 微笑嘴 -->
+          <path d="M-11,72 Q0,77 11,72" fill="none" stroke="#9e1919" stroke-width="2.6"/>
+          <!-- 留白眼眶 -->
+          <ellipse cx="-17" cy="36" rx="10" ry="5.5" fill="#f7f3eb" stroke="#bdb3a4" stroke-width="1"/>
+          <ellipse cx="17" cy="36" rx="10" ry="5.5" fill="#f7f3eb" stroke="#bdb3a4" stroke-width="1"/>
+          <!-- 阶段1：淡墨晕染 -->
+          <g id="girl-eyes-stage1" opacity="0">
+            <circle cx="-17" cy="36" r="2.2" fill="#2d2727" opacity="0.55"/>
+            <circle cx="17" cy="36" r="2.2" fill="#2d2727" opacity="0.55"/>
+          </g>
+          <!-- 阶段2：漆黑发亮点睛 + 淌墨泪 -->
+          <g id="girl-eyes-stage2" opacity="0">
+            <circle cx="-17" cy="36" r="4.6" fill="#050404"/>
+            <circle cx="17" cy="36" r="4.6" fill="#050404"/>
+            <circle cx="-15.5" cy="34.5" r="1.4" fill="#e8efff"/>
+            <circle cx="18.5" cy="34.5" r="1.4" fill="#e8efff"/>
+            <path d="M-17,40 Q-18,58 -16,74" fill="none" stroke="#080707" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M17,40 Q18,54 16,66" fill="none" stroke="#080707" stroke-width="2.2" stroke-linecap="round"/>
+          </g>
+          <!-- 红绣鞋 -->
+          <ellipse cx="-26" cy="281" rx="20" ry="8" fill="#8f1d1d"/>
+          <ellipse cx="26" cy="281" rx="20" ry="8" fill="#8f1d1d"/>
+        </g>
+      </svg>
+    </section>
+
+    <!-- 视角4：供案特写（香炉、火柴盒、隐藏泛黄纸条） -->
+    <section id="view-altar" class="view-scene" aria-label="供案香炉">
+      <img id="slot-bg-altar" class="asset-bg-img" alt="供案底图槽位" />
+      <img id="slot-incense-img" class="asset-prop-img" alt="青铜香炉与三炷香槽位" />
+      <img id="slot-note-img" class="asset-prop-img" alt="泛黄残页槽位" />
+      <svg id="svg-altar" class="scene-svg svg-fallback" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+        <rect width="800" height="500" fill="#16100c"/>
+        <rect x="0" y="300" width="800" height="200" fill="#2a1b12" stroke="#4a311f" stroke-width="2"/>
+        <!-- 青铜香炉 -->
+        <g transform="translate(400, 265)">
+          <ellipse cx="0" cy="48" rx="108" ry="26" fill="#2c2920"/>
+          <path d="M-86,-16 Q-98,42 -58,64 L58,64 Q98,42 86,-16 Z" fill="#4f4a37" stroke="#857a5a" stroke-width="3"/>
+          <ellipse cx="0" cy="-16" rx="86" ry="20" fill="#29241d" stroke="#7d7253" stroke-width="2"/>
+          <!-- 香灰堆 -->
+          <ellipse cx="0" cy="-15" rx="68" ry="14" fill="#6b655c"/>
+          <!-- 三炷香 -->
+          <line id="stick-left" x1="-32" y1="-15" x2="-32" y2="-115" stroke="#8b6c4a" stroke-width="5"/>
+          <circle id="ember-left" cx="-32" cy="-115" r="5" fill="#ff6a2b"/>
+          <line id="stick-mid" x1="0" y1="-15" x2="0" y2="-122" stroke="#8b6c4a" stroke-width="5.5"/>
+          <circle id="ember-mid" cx="0" cy="-122" r="5.5" fill="#ff6a2b"/>
+          <line id="stick-right" x1="32" y1="-15" x2="32" y2="-108" stroke="#8b6c4a" stroke-width="5"/>
+          <circle id="ember-right" cx="32" cy="-108" r="5" fill="#ff6a2b"/>
+        </g>
+        <!-- 隐藏泛黄旧纸条（可点击查看真规矩） -->
+        <g id="old-note-svg" class="hotspot" transform="translate(175, 345) rotate(-14)">
+          <rect x="-48" y="-32" width="96" height="64" rx="2" fill="#c9b485" stroke="#735b32" stroke-width="2"/>
+          <line x1="-34" y1="-14" x2="32" y2="-14" stroke="#523b20" stroke-width="2"/>
+          <line x1="-34" y1="0" x2="26" y2="0" stroke="#7f1d1d" stroke-width="2.5"/>
+          <line x1="-34" y1="14" x2="18" y2="14" stroke="#523b20" stroke-width="2"/>
+          <text x="0" y="29" text-anchor="middle" fill="#6b1414" font-size="11">残页</text>
+        </g>
+      </svg>
+
+      <!-- 划火柴互动区 -->
+      <div id="match-tray">
+        <div id="strike-bar" role="button" tabindex="0" aria-label="反复划动火柴">
+          <div id="strike-progress"></div>
+          <span id="strike-text">连续点击/滑动划火柴</span>
+        </div>
+        <button id="relight-btn" class="action-chip hidden" type="button" style="position:static;">将火苗凑近香头续香</button>
+        <button id="read-note-btn" class="action-chip safe" type="button" style="position:static;">查看压在炉旁的泛黄纸条</button>
+      </div>
+    </section>
+
+    <!-- 最终点睛抉择 -->
+    <div id="finale-choice" class="hidden">
+      <div style="font-size:15px;color:#ffd0d0;letter-spacing:1.5px;text-align:center;">
+        纸扎童女已经长出了黑眼珠……<br/>
+        <span id="finale-timer" style="font-size:12px;color:#f0c27d;">倒计时：12 秒</span>
+      </div>
+      <div class="choice-row">
+        <button id="choice-blow" class="action-chip danger" type="button" style="position:static;">遵照规矩 · 吹灭长明灯</button>
+        <button id="choice-cover" class="action-chip safe hidden" type="button" style="position:static;">撕下红布 · 蒙住纸女双眼</button>
+        <button id="choice-wait" class="action-chip" type="button" style="position:static;">死守原地 · 死不吹灯</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 底部台词与视角切换 -->
+  <footer id="hud-bottom">
+    <div id="subtitle-box">雨很大。守灵夜的三条规矩，千万别忘了。</div>
+    <nav id="nav-row" aria-label="堂屋视角切换">
+      <button class="nav-btn" data-view="left" type="button">左角 · 纸童<span class="alert-dot"></span></button>
+      <button class="nav-btn active" data-view="front" type="button">正堂 · 铜镜<span class="alert-dot"></span></button>
+      <button class="nav-btn" data-view="altar" type="button">供案 · 香炉<span class="alert-dot"></span></button>
+      <button class="nav-btn" data-view="right" type="button">右角 · 纸女<span class="alert-dot"></span></button>
+    </nav>
+  </footer>
+</div>
+
+<!-- 开场遮罩 -->
+<div id="title-overlay" class="overlay">
+  <div class="modal-card">
+    <h1 class="game-title">点睛</h1>
+    <div style="color:#a8875c;font-size:13px;letter-spacing:3px;margin-bottom:8px;">守灵夜交互悬疑原型</div>
+    <div class="rules-box">
+      1. <b>香不能断</b>：前往「供案」划火柴续香。<br/>
+      2. <b>镜要蒙红</b>：穿堂风吹落红布时，回「正堂」拖回去。<br/>
+      3. <b>天亮前，若见纸人长了眼珠，立刻吹灯。</b>
+    </div>
+    <button id="start-btn" class="primary-btn" type="button">开始守灵</button>
+    <div id="unlock-summary" style="margin-top:14px;font-size:12px;color:#8c6d42;">已解锁结局：0 / 4</div>
+  </div>
+</div>
+
+<!-- 旧纸条线索弹窗 -->
+<div id="note-overlay" class="overlay hidden">
+  <div class="modal-card">
+    <div class="note-paper">
+      字迹很旧，像是外婆出事前偷偷塞进香炉底下的：<br/><br/>
+      “守夜别信你叔说的第三条！<br/>
+      <span class="blood-ink">‘吹灯’是写反的——灯灭了，谁替你盯着它？</span><br/>
+      真要是见它长出了眼珠子，宁可把铜镜上的<span class="blood-ink">红布取下来蒙住纸女的眼</span>，死也不能吹灯！”
+    </div>
+    <button id="close-note-btn" class="primary-btn" type="button">收起纸条</button>
+  </div>
+</div>
+
+<!-- 吹灯全黑过场动画（红绣鞋 & 铜镜反转） -->
+<div id="blackout-cutscene">
+  <img id="slot-cg-shoes-img" alt="吹灯过场 CG1 红绣鞋槽位" />
+  <img id="slot-cg-mirror-img" alt="吹灯过场 CG2 铜镜替身槽位" />
+  <svg id="cutscene-svg" viewBox="0 0 800 460" preserveAspectRatio="xMidYMid meet">
+    <!-- 闪电下的地板与滑行红绣鞋 -->
+    <g id="cutscene-shoes">
+      <rect width="800" height="460" fill="#18202b"/>
+      <polygon points="0,240 800,240 800,460 0,460" fill="#2c3745"/>
+      <!-- 供桌底部暗影 -->
+      <rect x="80" y="0" width="640" height="190" fill="#090c10"/>
+      <g id="sliding-shoes" transform="translate(560, 295)">
+        <ellipse cx="-24" cy="0" rx="22" ry="9" fill="#9c1414"/>
+        <ellipse cx="24" cy="0" rx="22" ry="9" fill="#9c1414"/>
+        <path d="M-40,-4 Q-24,-18 -8,-4" fill="#c92a2a"/>
+        <path d="M8,-4 Q24,-18 40,-4" fill="#c92a2a"/>
+      </g>
+    </g>
+    <!-- 镜中蜡纸脸反转 -->
+    <g id="cutscene-mirror" style="display:none;">
+      <rect width="800" height="460" fill="#0e141c"/>
+      <rect x="275" y="65" width="250" height="310" rx="10" fill="#3b2c1d" stroke="#85653b" stroke-width="6"/>
+      <rect x="295" y="85" width="210" height="270" fill="#2e3b42"/>
+      <ellipse cx="400" cy="215" rx="68" ry="86" fill="#ece6da"/>
+      <circle cx="362" cy="235" r="18" fill="#d12a27" opacity="0.85"/>
+      <circle cx="438" cy="235" r="18" fill="#d12a27" opacity="0.85"/>
+      <circle cx="372" cy="200" r="10" fill="#070606"/>
+      <circle cx="428" cy="200" r="10" fill="#070606"/>
+      <path d="M372,208 L370,285" stroke="#070606" stroke-width="4" stroke-linecap="round"/>
+      <path d="M428,208 L431,275" stroke="#070606" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M380,262 Q400,270 420,262" fill="none" stroke="#8f1919" stroke-width="4"/>
+    </g>
+  </svg>
+  <div id="cutscene-caption"></div>
+</div>
+
+<!-- 结局弹窗 -->
+<div id="ending-overlay" class="overlay hidden">
+  <div class="modal-card">
+    <div id="ending-tag" style="font-size:12px;letter-spacing:3px;color:#c98a63;margin-bottom:6px;">结局达成</div>
+    <h2 id="ending-title" style="margin:0 0 12px;font-size:32px;letter-spacing:6px;color:#f5e6cb;">替身</h2>
+    <p id="ending-desc" style="font-size:14.5px;line-height:1.85;color:#dfd2be;margin:0 0 18px;"></p>
+    <button id="ending-retry-btn" class="primary-btn" type="button">再守一夜</button>
+    <div id="ending-unlocks"></div>
+  </div>
+</div>
+
+<!-- 素材槽位配置与本地预览弹窗 -->
+<div id="asset-overlay" class="overlay hidden">
+  <div class="modal-card" style="max-width:560px;">
+    <h2 style="margin:0 0 6px;font-size:22px;letter-spacing:3px;color:#f3e6cf;">美术资源槽位</h2>
+    <div style="font-size:12px;color:#b8a386;line-height:1.6;">
+      把生成好的 PNG 按下方文件名放进同级 <code>assets/</code> 目录即可自动替换 SVG；<br/>
+      也可点击右侧「预览本地图」直接选图试看效果（不修改代码）。
+    </div>
+    <div id="asset-list" class="asset-list"></div>
+    <button id="close-asset-btn" class="primary-btn" type="button">返回堂屋</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  // === 【核心配置】PNG 美术资产路径表（改这里或放进 ./assets/ 即可自动替换 SVG） ===
+  const ASSETS = {
+    bgFront:        { label: '正堂底图 (16:9)',         path: './assets/bg_front.png',        el: 'slot-bg-front',        fallback: 'svg-front' },
+    bgLeft:         { label: '左墙角底图 (16:9)',       path: './assets/bg_left.png',         el: 'slot-bg-left',         fallback: 'svg-left' },
+    bgRight:        { label: '右墙角底图 (16:9)',       path: './assets/bg_right.png',        el: 'slot-bg-right',        fallback: 'svg-right' },
+    bgAltar:        { label: '供案底图 (16:9)',         path: './assets/bg_altar.png',        el: 'slot-bg-altar',        fallback: 'svg-altar' },
+    paperBoyBlank:  { label: '纸童·无瞳 (PNG 3:4)',     path: './assets/paper_boy_blank.png', el: 'slot-boy-blank' },
+    paperBoyEyes:   { label: '纸童·微瞳 (PNG 3:4)',     path: './assets/paper_boy_eyes.png',  el: 'slot-boy-eyes' },
+    paperGirlBlank: { label: '纸女·无瞳 (PNG 3:4)',     path: './assets/paper_girl_blank.png',el: 'slot-girl-blank' },
+    paperGirlEyes:  { label: '纸女·点睛淌墨 (PNG 3:4)', path: './assets/paper_girl_eyes.png', el: 'slot-girl-eyes' },
+    mirror:         { label: '古旧铜镜 (PNG 3:4)',      path: './assets/mirror.png',          el: 'slot-mirror-img' },
+    redCloth:       { label: '蒙镜红布 (PNG 3:4)',      path: './assets/red_cloth.png',       el: 'slot-cloth-img' },
+    incenseBurner:  { label: '青铜香炉三炷香 (PNG 1:1)', path: './assets/incense_burner.png',  el: 'slot-incense-img' },
+    oilLamp:        { label: '长明油灯 (PNG 1:1)',      path: './assets/oil_lamp.png',        el: 'slot-lamp-img' },
+    oldNote:        { label: '泛黄残页 (PNG 4:3)',      path: './assets/old_note.png',        el: 'slot-note-img' },
+    cgShoes:        { label: '过场 CG1·红绣鞋 (16:9)',  path: './assets/cg_shoes.png',        el: 'slot-cg-shoes-img' },
+    cgMirror:       { label: '过场 CG2·铜镜替身 (16:9)', path: './assets/cg_mirror.png',       el: 'slot-cg-mirror-img' },
+    cgDawn:         { label: '真结局 CG·天明 (16:9)',   path: './assets/cg_dawn.png',         el: 'slot-cg-dawn-img' },
+  };
+  const assetLoaded = {};
+
+  function applyAssetStatus() {
+    Object.entries(ASSETS).forEach(([key, cfg]) => {
+      const img = document.getElementById(cfg.el);
+      if (!img) return;
+      const ok = !!assetLoaded[key];
+      img.classList.toggle('loaded', ok);
+      if (cfg.fallback) {
+        const fb = document.getElementById(cfg.fallback);
+        if (fb) fb.classList.toggle('hidden-by-img', ok);
+      }
+      if (key === 'redCloth') {
+        const rc = document.getElementById('red-cloth');
+        if (rc) rc.classList.toggle('has-img', ok);
+      }
+    });
+    renderAssetListUI();
+  }
+
+  function loadAssetSlot(key, url) {
+    const cfg = ASSETS[key];
+    const img = document.getElementById(cfg.el);
+    if (!img) return;
+    img.onload = () => {
+      assetLoaded[key] = true;
+      applyAssetStatus();
+    };
+    img.onerror = () => {
+      assetLoaded[key] = false;
+      applyAssetStatus();
+    };
+    img.src = url;
+  }
+
+  function renderAssetListUI() {
+    const list = document.getElementById('asset-list');
+    if (!list) return;
+    list.innerHTML = Object.entries(ASSETS).map(([key, cfg]) => {
+      const ok = !!assetLoaded[key];
+      return `<div class="asset-row">
+        <div class="asset-row-info">
+          <span class="asset-row-name">${cfg.label}</span>
+          <span class="asset-row-path">${cfg.path}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="asset-badge ${ok ? 'ok' : ''}">${ok ? '已加载 PNG' : 'SVG 占位'}</span>
+          <label class="asset-upload-label">预览本地图<input type="file" accept="image/*" data-asset-key="${key}" style="display:none;" /></label>
+        </div>
+      </div>`;
+    }).join('');
+    list.querySelectorAll('input[type="file"]').forEach(inp => {
+      inp.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          if (ev.target && typeof ev.target.result === 'string') {
+            loadAssetSlot(inp.dataset.assetKey, ev.target.result);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+  }
+
+  // === 基础音频引擎（Web Audio API 合成） ===
+  let audioCtx = null;
+  let rainNode = null;
+  let rainGain = null;
+  let muted = false;
+
+  function initAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+
+    // 持续暴雨底噪
+    const bufferSize = audioCtx.sampleRate * 2;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.14;
+    }
+    rainNode = audioCtx.createBufferSource();
+    rainNode.buffer = buffer;
+    rainNode.loop = true;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 900;
+
+    rainGain = audioCtx.createGain();
+    rainGain.gain.value = muted ? 0 : 0.16;
+
+    rainNode.connect(filter);
+    filter.connect(rainGain);
+    rainGain.connect(audioCtx.destination);
+    rainNode.start();
+  }
+
+  function setRainVolume(vol) {
+    if (!rainGain || !audioCtx) return;
+    rainGain.gain.setTargetAtTime(muted ? 0 : vol, audioCtx.currentTime, 0.2);
+  }
+
+  function playTone(freq, duration, type = 'sine', gainVal = 0.08, endFreq = null) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+    }
+    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function playNoiseBurst(duration, freq = 1200, gainVal = 0.12, pan = 0) {
+    if (muted || !audioCtx) return;
+    const size = Math.floor(audioCtx.sampleRate * duration);
+    const buf = audioCtx.createBuffer(1, size, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < size; i++) d[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1.6;
+
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+    if (audioCtx.createStereoPanner) {
+      const panner = audioCtx.createStereoPanner();
+      panner.pan.value = pan;
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(panner);
+      panner.connect(audioCtx.destination);
+    } else {
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(audioCtx.destination);
+    }
+    src.start();
+  }
+
+  function sfxTick() { playTone(520, 0.04, 'triangle', 0.035, 190); }
+  function sfxSnap() { playNoiseBurst(0.09, 2400, 0.22); playTone(980, 0.08, 'square', 0.06, 260); }
+  function sfxMatchFail() { playNoiseBurst(0.11, 3100, 0.12); }
+  function sfxMatchLit() { playNoiseBurst(0.24, 1500, 0.18); playTone(320, 0.18, 'sine', 0.05, 580); }
+  function sfxPaperRustle(pan = 0) { playNoiseBurst(0.32, 1850, 0.16, pan); }
+  function sfxThunder() {
+    playNoiseBurst(1.15, 190, 0.34);
+    playTone(72, 0.9, 'sawtooth', 0.06, 36);
+  }
+  function sfxGong() {
+    playTone(135, 1.9, 'sawtooth', 0.11, 95);
+    playTone(278, 1.4, 'triangle', 0.07, 250);
+  }
+  function sfxHeartbeat() {
+    playTone(68, 0.14, 'sine', 0.14, 42);
+    setTimeout(() => playTone(60, 0.16, 'sine', 0.1, 38), 160);
+  }
+
+  // === 雨滴画布 ===
+  const rainCanvas = document.getElementById('rain-canvas');
+  const rctx = rainCanvas.getContext('2d');
+  let drops = [];
+  function resizeRain() {
+    const rect = rainCanvas.parentElement.getBoundingClientRect();
+    rainCanvas.width = rect.width || window.innerWidth;
+    rainCanvas.height = rect.height || window.innerHeight;
+    drops = Array.from({ length: 85 }, () => ({
+      x: Math.random() * rainCanvas.width,
+      y: Math.random() * rainCanvas.height,
+      len: 12 + Math.random() * 18,
+      speed: 8 + Math.random() * 7
+    }));
+  }
+  function drawRain() {
+    rctx.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
+    if (!state.ended && !state.cutsceneActive) {
+      rctx.strokeStyle = 'rgba(170, 195, 220, 0.25)';
+      rctx.lineWidth = 1;
+      rctx.beginPath();
+      for (const d of drops) {
+        rctx.moveTo(d.x, d.y);
+        rctx.lineTo(d.x - 2, d.y + d.len);
+        d.y += d.speed;
+        d.x -= 0.7;
+        if (d.y > rainCanvas.height) {
+          d.y = -20;
+          d.x = Math.random() * (rainCanvas.width + 80);
+        }
+      }
+      rctx.stroke();
+    }
+    requestAnimationFrame(drawRain);
+  }
+
+  // === 游戏状态 ===
+  const TOTAL_DURATION = 75; // 一局约 75 秒推进到天亮抉择
+  const CLOCK_LABELS = ['丑时一刻', '丑时二刻', '丑时三刻', '寅时一刻', '寅时二刻', '寅时三刻', '卯时将近'];
+
+  let unlockedEndings = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem('dianjing_endings') || '[]');
+    if (Array.isArray(saved)) unlockedEndings = new Set(saved);
+  } catch (e) {}
+
+  const state = {
+    started: false,
+    ended: false,
+    cutsceneActive: false,
+    view: 'front',
+    elapsed: 0,
+    incense: 100,
+    incenseBroken: false,
+    dread: 0,
+    clothOffset: 0, // 0 = 盖严，78 = 滑落露出眼睛
+    clothTaken: false,
+    hasReadNote: false,
+    matchStrikes: 0,
+    matchLit: false,
+    girlStage: 0, // 0=空白, 1=淡墨, 2=点睛流墨
+    finaleActive: false,
+    finaleTimer: 12,
+    tickAccum: 0,
+    heartAccum: 0,
+    lastTime: 0,
+    rafId: null,
+    nextThunder: 14,
+    clothWindAccum: 0,
+    snappedOnce: false,
+  };
+
+  // === DOM 引用 ===
+  const $ = (id) => document.getElementById(id);
+  const subtitleBox = $('subtitle-box');
+  const lampGlow = $('lamp-glow');
+  const lightningFlash = $('lightning-flash');
+  const redCloth = $('red-cloth');
+  const clothWrap = $('mirror-cloth-wrap');
+  const mirrorGhost = $('mirror-ghost');
+  const takeClothBtn = $('take-cloth-btn');
+  const strikeProgress = $('strike-progress');
+  const strikeText = $('strike-text');
+  const relightBtn = $('relight-btn');
+  const finaleChoice = $('finale-choice');
+  const choiceCoverBtn = $('choice-cover');
+
+  function updateUnlockText() {
+    const txt = `已解锁结局：${unlockedEndings.size} / 4`;
+    $('unlock-summary').textContent = txt;
+    $('ending-unlocks').textContent = txt;
+  }
+
+  function say(text, tone = '') {
+    subtitleBox.textContent = text;
+    subtitleBox.className = tone;
+  }
+
+  function triggerLightning(shake = false) {
+    sfxThunder();
+    lightningFlash.style.transition = 'none';
+    lightningFlash.style.opacity = '0.9';
+    setTimeout(() => {
+      lightningFlash.style.transition = 'opacity 0.55s ease-out';
+      lightningFlash.style.opacity = '0';
+    }, 65);
+    if (shake) {
+      $('stage').classList.remove('shake');
+      void $('stage').offsetWidth;
+      $('stage').classList.add('shake');
+    }
+  }
+
+  function switchView(viewName) {
+    if (state.ended || state.cutsceneActive) return;
+    state.view = viewName;
+    document.querySelectorAll('.view-scene').forEach(el => {
+      el.classList.toggle('active', el.id === `view-${viewName}`);
+    });
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.view === viewName);
+    });
+    // 移开/切回时制造视线诡异变化
+    if (viewName === 'right' && state.girlStage === 2 && !state.finaleActive) {
+      enterFinale();
+    }
+    if (viewName === 'left' && state.girlStage >= 1) {
+      $('boy-eyes').setAttribute('opacity', '0.45');
+      $('slot-boy-eyes').style.opacity = '0.9';
+    }
+    updateAlertDots();
+  }
+
+  function updateAlertDots() {
+    const setDot = (v, on) => {
+      const btn = document.querySelector(`.nav-btn[data-view="${v}"]`);
+      if (btn) btn.classList.toggle('has-alert', on && state.view !== v);
+    };
+    setDot('altar', state.incenseBroken || state.incense < 35);
+    setDot('front', !state.clothTaken && state.clothOffset > 28);
+    setDot('right', state.girlStage === 2 && !state.finaleActive);
+  }
+
+  function renderMeters() {
+    const ci = Math.min(CLOCK_LABELS.length - 1, Math.floor((state.elapsed / TOTAL_DURATION) * CLOCK_LABELS.length));
+    $('clock-badge').textContent = CLOCK_LABELS[ci];
+    $('incense-fill').style.width = `${Math.max(0, state.incense)}%`;
+    $('dread-fill').style.width = `${Math.min(100, state.dread)}%`;
+
+    lampGlow.classList.toggle('dim', state.incenseBroken || state.incense < 25);
+
+    // 香头火星与断裂表现
+    const emberOn = !state.incenseBroken && state.incense > 5;
+    $('ember-left').setAttribute('opacity', emberOn ? '1' : '0.15');
+    $('ember-mid').setAttribute('opacity', emberOn ? '1' : '0.15');
+    $('ember-right').setAttribute('opacity', emberOn ? '1' : '0.15');
+    $('stick-mid').setAttribute('y2', state.incenseBroken ? '-62' : String(-55 - state.incense * 0.68));
+    $('ember-mid').setAttribute('cy', state.incenseBroken ? '-62' : String(-55 - state.incense * 0.68));
+
+    // 红布与铜镜鬼影
+    if (state.clothTaken) {
+      clothWrap.style.display = 'none';
+      mirrorGhost.setAttribute('opacity', '0.55');
+    } else {
+      clothWrap.style.display = 'block';
+      redCloth.style.transform = `translateY(${state.clothOffset}px) rotate(${(state.clothOffset / 78) * 10}deg)`;
+      mirrorGhost.setAttribute('opacity', String(Math.min(0.9, state.clothOffset / 75)));
+    }
+
+    // 纸女眼睛阶段（SVG 与 PNG 槽位同步）
+    $('girl-eyes-stage1').setAttribute('opacity', state.girlStage === 1 ? '1' : '0');
+    $('girl-eyes-stage2').setAttribute('opacity', state.girlStage === 2 ? '1' : '0');
+    if (assetLoaded.paperGirlEyes) {
+      $('slot-girl-eyes').style.opacity = state.girlStage === 2 ? '1' : (state.girlStage === 1 ? '0.4' : '0');
+      $('slot-girl-blank').style.opacity = state.girlStage === 2 ? '0' : '1';
+    }
+
+    // 取红布按钮：读过纸条且未取走时，正堂提供按钮
+    takeClothBtn.classList.toggle('hidden', !(state.hasReadNote && !state.clothTaken));
+    $('inventory-tag').textContent = state.clothTaken ? '持有：蒙镜红布' : (state.hasReadNote ? '线索：已读残页' : '');
+    updateAlertDots();
+  }
+
+  function enterFinale() {
+    if (state.finaleActive || state.ended) return;
+    state.finaleActive = true;
+    state.finaleTimer = 12;
+    sfxGong();
+    triggerLightning(true);
+    setRainVolume(0.02); // 抽空雨声，制造真空压迫感
+    say('纸扎童女的眼眶里，不知何时淌出了两道湿漉漉的黑墨！', 'eerie');
+    finaleChoice.classList.remove('hidden');
+    choiceCoverBtn.classList.toggle('hidden', !state.clothTaken);
+  }
+
+  function finishEnding(id, title, desc) {
+    state.ended = true;
+    state.finaleActive = false;
+    finaleChoice.classList.add('hidden');
+    $('blackout-cutscene').classList.remove('active');
+    unlockedEndings.add(id);
+    try {
+      localStorage.setItem('dianjing_endings', JSON.stringify(Array.from(unlockedEndings)));
+    } catch (e) {}
+    updateUnlockText();
+    $('ending-title').textContent = title;
+    $('ending-desc').textContent = desc;
+    $('ending-overlay').classList.remove('hidden');
+  }
+
+  function playBlowOutCutscene() {
+    state.cutsceneActive = true;
+    state.finaleActive = false;
+    finaleChoice.classList.add('hidden');
+    lampGlow.classList.add('out');
+    setRainVolume(0.02);
+
+    const cs = $('blackout-cutscene');
+    const cSvg = $('cutscene-svg');
+    const cap = $('cutscene-caption');
+    const shoes = $('cutscene-shoes');
+    const mirror = $('cutscene-mirror');
+    const sliding = $('sliding-shoes');
+
+    cs.classList.add('active');
+    cSvg.style.opacity = '0';
+    shoes.style.display = 'block';
+    mirror.style.display = 'none';
+    cap.textContent = '呼——长明灯灭了。漆黑里，传来干脆的纸张摩擦声……';
+    playNoiseBurst(0.35, 950, 0.2);
+
+    setTimeout(() => sfxPaperRustle(-0.6), 1100);
+    setTimeout(() => sfxPaperRustle(0.55), 2200);
+
+    const cgShoes = $('slot-cg-shoes-img');
+    const cgMirror = $('slot-cg-mirror-img');
+    cgShoes.style.opacity = '0';
+    cgMirror.style.opacity = '0';
+
+    // 闪电一：红绣鞋贴地滑过
+    setTimeout(() => {
+      sfxThunder();
+      if (assetLoaded.cgShoes) {
+        cgShoes.style.opacity = '1';
+        cSvg.style.opacity = '0';
+      } else {
+        cSvg.style.opacity = '1';
+      }
+      sliding.setAttribute('transform', 'translate(380, 305)');
+      cap.textContent = '闪电劈下——一双红绣鞋正笔直贴地滑向你藏身的供桌！';
+    }, 3100);
+
+    setTimeout(() => {
+      cSvg.style.opacity = '0';
+      cgShoes.style.opacity = '0';
+    }, 4100);
+
+    // 闪电二：镜中自己变成纸人
+    setTimeout(() => {
+      sfxGong();
+      shoes.style.display = 'none';
+      mirror.style.display = 'block';
+      if (assetLoaded.cgMirror) {
+        cgMirror.style.opacity = '1';
+        cSvg.style.opacity = '0';
+      } else {
+        cSvg.style.opacity = '1';
+      }
+      cap.textContent = '“……吹了灯，谁替你看着它呀？”';
+    }, 5200);
+
+    setTimeout(() => {
+      state.cutsceneActive = false;
+      finishEnding(
+        'substitute',
+        '结局 ·《替身》',
+        '你遵照了那条被篡改的规矩，亲手吹灭了长明灯。铜镜里的你僵直站着，脸色变成平平的蜡纸白，眼角淌着湿墨；而原本站在墙角的纸女，已经代替你坐到了灵堂前。'
+      );
+    }, 7800);
+  }
+
+  function resetGame() {
+    state.started = true;
+    state.ended = false;
+    state.cutsceneActive = false;
+    state.view = 'front';
+    state.elapsed = 0;
+    state.incense = 100;
+    state.incenseBroken = false;
+    state.dread = 0;
+    state.clothOffset = 0;
+    state.clothTaken = false;
+    state.hasReadNote = false;
+    state.matchStrikes = 0;
+    state.matchLit = false;
+    state.girlStage = 0;
+    state.finaleActive = false;
+    state.finaleTimer = 12;
+    state.tickAccum = 0;
+    state.heartAccum = 0;
+    state.nextThunder = 12;
+    state.clothWindAccum = 0;
+    state.snappedOnce = false;
+    state.lastTime = performance.now();
+
+    lampGlow.classList.remove('out', 'dim');
+    $('dawn-tint').style.opacity = '0';
+    $('slot-cg-dawn-img').style.opacity = '0';
+    $('boy-eyes').setAttribute('opacity', '0');
+    $('slot-boy-eyes').style.opacity = '0';
+    $('slot-girl-eyes').style.opacity = '0';
+    $('slot-girl-blank').style.opacity = '1';
+    strikeProgress.style.width = '0%';
+    strikeText.textContent = '连续点击/滑动划火柴';
+    relightBtn.classList.add('hidden');
+    finaleChoice.classList.add('hidden');
+    $('ending-overlay').classList.add('hidden');
+    $('note-overlay').classList.add('hidden');
+    $('blackout-cutscene').classList.remove('active');
+    setRainVolume(0.16);
+    switchView('front');
+    renderMeters();
+    say('雨很大。守灵夜的三条规矩，千万别忘了。');
+  }
+
+  // === 主循环 ===
+  function loop(now) {
+    const dt = Math.min(0.1, (now - state.lastTime) / 1000 || 0);
+    state.lastTime = now;
+
+    if (state.started && !state.ended && !state.cutsceneActive) {
+      if (!state.finaleActive) {
+        state.elapsed += dt;
+        state.tickAccum += dt;
+        if (state.tickAccum >= 1.15 && !state.incenseBroken) {
+          state.tickAccum = 0;
+          sfxTick();
+        }
+
+        // 香火消耗
+        state.incense -= (state.incenseBroken ? 2.4 : 1.9) * dt;
+        // 中途触发“香突然折断”名场面（分镜 04）
+        if (!state.snappedOnce && state.elapsed > 14) {
+          state.snappedOnce = true;
+          state.incenseBroken = true;
+          state.incense = Math.min(state.incense, 48);
+          sfxSnap();
+          setRainVolume(0.06);
+          say('“啪”——最中间那炷香断了！快去「供案」划火柴续香。', 'eerie');
+        }
+
+        if (state.incense <= 0) {
+          sfxGong();
+          finishEnding(
+            'incense_out',
+            '结局 ·《香尽》',
+            '三炷香彻底熄灭，堂屋陷入死寂。你还没来得及划亮火柴，冰凉干燥的纸手已经从背后轻轻按住了你的肩膀。'
+          );
+          return requestAnimationFrame(loop);
+        }
+
+        // 风吹红布滑落
+        if (!state.clothTaken) {
+          state.clothWindAccum += dt;
+          if (state.clothWindAccum > 3.2) {
+            state.clothWindAccum = 0;
+            if (Math.random() < 0.72) {
+              state.clothOffset = Math.min(78, state.clothOffset + 14 + Math.random() * 14);
+              if (state.clothOffset > 45 && state.view === 'front') {
+                say('穿堂风吹落了铜镜上的红布！快把它拉回去。', 'hint');
+              }
+            }
+          }
+          if (state.clothOffset > 52) {
+            state.dread += (state.view === 'front' ? 9.5 : 3.2) * dt;
+          }
+        } else {
+          // 取下红布后铜镜暴露，略微紧张
+          state.dread += 1.6 * dt;
+        }
+
+        // 纸女阶段推进
+        if (state.elapsed > 22 && state.girlStage === 0) {
+          state.girlStage = 1;
+          sfxPaperRustle(0.8);
+          say('右侧墙角传来极轻的“沙……沙……”声。', 'eerie');
+        }
+        if (state.elapsed > 44 && state.girlStage === 1) {
+          state.girlStage = 2;
+          sfxPaperRustle(0.8);
+          say('右角好像有什么不一样了……别看，还是去看看？', 'eerie');
+        }
+
+        // 惊惧爆表坏结局
+        if (state.dread >= 100) {
+          sfxGong();
+          finishEnding(
+            'mirror_lost',
+            '结局 ·《失魂》',
+            '你盯着敞开的铜镜看了太久。镜子里的“你”率先眨了一下眼，露出纸糊般的僵硬微笑，下一秒你的视线彻底陷入漆黑。'
+          );
+          return requestAnimationFrame(loop);
+        }
+
+        // 随机闪电
+        state.nextThunder -= dt;
+        if (state.nextThunder <= 0) {
+          state.nextThunder = 16 + Math.random() * 14;
+          triggerLightning(false);
+        }
+
+        // 接近天亮若还没进过右角，强制进入最终抉择
+        if (state.elapsed >= TOTAL_DURATION) {
+          state.girlStage = 2;
+          switchView('right');
+          enterFinale();
+        }
+      } else {
+        // 最终抉择倒计时
+        state.finaleTimer -= dt;
+        state.heartAccum += dt;
+        if (state.heartAccum >= 0.72) {
+          state.heartAccum = 0;
+          sfxHeartbeat();
+        }
+        $('finale-timer').textContent = `倒计时：${Math.max(0, Math.ceil(state.finaleTimer))} 秒`;
+        if (state.finaleTimer <= 0) {
+          playBlowOutCutscene();
+        }
+      }
+
+      renderMeters();
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  // === 事件绑定 ===
+  $('start-btn').addEventListener('click', () => {
+    initAudio();
+    $('title-overlay').classList.add('hidden');
+    resetGame();
+  });
+
+  $('restart-btn').addEventListener('click', () => {
+    initAudio();
+    resetGame();
+  });
+
+  $('ending-retry-btn').addEventListener('click', () => {
+    initAudio();
+    resetGame();
+  });
+
+  $('mute-btn').addEventListener('click', () => {
+    muted = !muted;
+    $('mute-btn').textContent = muted ? '音效: 关' : '音效: 开';
+    setRainVolume(muted ? 0 : (state.incenseBroken ? 0.06 : 0.16));
+  });
+
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      initAudio();
+      switchView(btn.dataset.view);
+    });
+  });
+
+  // 键盘 A/D 快捷切换视角
+  window.addEventListener('keydown', (e) => {
+    if (!state.started || state.ended || state.cutsceneActive) return;
+    const order = ['left', 'front', 'altar', 'right'];
+    const idx = order.indexOf(state.view);
+    if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') {
+      switchView(order[(idx - 1 + order.length) % order.length]);
+    } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') {
+      switchView(order[(idx + 1) % order.length]);
+    }
+  });
+
+  // 红布拖拽与点击盖回
+  let clothDragging = false;
+  let clothStartY = 0;
+  let clothStartOffset = 0;
+
+  clothWrap.addEventListener('pointerdown', (e) => {
+    if (state.clothTaken || state.ended) return;
+    initAudio();
+    clothDragging = true;
+    clothStartY = e.clientY;
+    clothStartOffset = state.clothOffset;
+    clothWrap.setPointerCapture(e.pointerId);
+  });
+  clothWrap.addEventListener('pointermove', (e) => {
+    if (!clothDragging) return;
+    const dy = e.clientY - clothStartY;
+    state.clothOffset = Math.max(0, Math.min(78, clothStartOffset + dy * 0.8));
+    renderMeters();
+  });
+  const endClothDrag = () => {
+    if (!clothDragging) return;
+    clothDragging = false;
+    if (state.clothOffset < 22) {
+      state.clothOffset = 0;
+      state.dread = Math.max(0, state.dread - 6);
+      sfxPaperRustle(-0.2);
+      say('红布重新盖严了铜镜，心里稍微踏实了些。');
+    }
+    renderMeters();
+  };
+  clothWrap.addEventListener('pointerup', endClothDrag);
+  clothWrap.addEventListener('pointercancel', endClothDrag);
+  clothWrap.addEventListener('click', () => {
+    if (state.clothTaken || state.ended) return;
+    state.clothOffset = Math.max(0, state.clothOffset - 26);
+    if (state.clothOffset === 0) sfxPaperRustle(-0.15);
+    renderMeters();
+  });
+
+  // 取下红布留用
+  takeClothBtn.addEventListener('click', () => {
+    initAudio();
+    state.clothTaken = true;
+    sfxPaperRustle(0);
+    say('你悄悄取下了蒙镜红布，攥在手里防身。', 'hint');
+    renderMeters();
+  });
+
+  // 划火柴续香（前两次可能因手抖划不着）
+  function doStrike() {
+    if (state.ended || state.matchLit) return;
+    initAudio();
+    state.matchStrikes += 1;
+    const chance = state.matchStrikes >= 3 ? 0.88 : 0.35;
+    if (Math.random() < chance) {
+      state.matchLit = true;
+      strikeProgress.style.width = '100%';
+      strikeText.textContent = '火柴亮了！快凑近香头';
+      relightBtn.classList.remove('hidden');
+      sfxMatchLit();
+      say('微弱的火苗蹿了起来——快去点着香炉里的残香！', 'hint');
+    } else {
+      const pct = Math.min(82, state.matchStrikes * 28);
+      strikeProgress.style.width = `${pct}%`;
+      strikeText.textContent = '“滋——”手在发抖，没划着！';
+      sfxMatchFail();
+    }
+  }
+  $('strike-bar').addEventListener('click', doStrike);
+  $('strike-bar').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') doStrike();
+  });
+
+  relightBtn.addEventListener('click', () => {
+    initAudio();
+    state.matchLit = false;
+    state.matchStrikes = 0;
+    state.incenseBroken = false;
+    state.incense = 100;
+    state.dread = Math.max(0, state.dread - 12);
+    strikeProgress.style.width = '0%';
+    strikeText.textContent = '连续点击/滑动划火柴';
+    relightBtn.classList.add('hidden');
+    setRainVolume(0.16);
+    say('青烟重新直直飘了起来，堂屋暖了一点。');
+    renderMeters();
+  });
+
+  // 隐藏旧纸条线索
+  const openNote = () => {
+    initAudio();
+    state.hasReadNote = true;
+    sfxPaperRustle(0.1);
+    $('note-overlay').classList.remove('hidden');
+    renderMeters();
+  };
+  $('old-note-svg').addEventListener('click', openNote);
+  $('slot-note-img').addEventListener('click', openNote);
+  $('asset-btn').addEventListener('click', () => {
+    renderAssetListUI();
+    $('asset-overlay').classList.remove('hidden');
+  });
+  $('close-asset-btn').addEventListener('click', () => {
+    $('asset-overlay').classList.add('hidden');
+  });
+  $('read-note-btn').addEventListener('click', openNote);
+  $('close-note-btn').addEventListener('click', () => {
+    $('note-overlay').classList.add('hidden');
+    say('原来“吹灯”是写反的……必要时回「正堂」取下红布！', 'hint');
+  });
+
+  // 最终点睛抉择按钮
+  $('choice-blow').addEventListener('click', () => {
+    initAudio();
+    playBlowOutCutscene();
+  });
+
+  $('choice-wait').addEventListener('click', () => {
+    initAudio();
+    sfxGong();
+    say('你不肯吹灯，但那双淌墨的黑眼睛直直锁住了你……', 'eerie');
+    setTimeout(() => playBlowOutCutscene(), 900);
+  });
+
+  choiceCoverBtn.addEventListener('click', () => {
+    initAudio();
+    state.finaleActive = false;
+    finaleChoice.classList.add('hidden');
+    sfxPaperRustle(0);
+    setRainVolume(0.08);
+    $('dawn-tint').style.opacity = '1';
+    if (assetLoaded.cgDawn) $('slot-cg-dawn-img').style.opacity = '1';
+    $('girl-eyes-stage2').setAttribute('opacity', '0');
+    say('红布遮住纸女双眼的瞬间，窗外泛起青灰色的晨光……', 'hint');
+    setTimeout(() => {
+      finishEnding(
+        'dawn_true',
+        '真结局 ·《天明》',
+        '你在最后一刻识破了假规矩，死守长明灯不灭，用蒙镜红布封住了纸扎童女的湿墨双瞳。第一声鸡鸣刺破暴雨，纸人重新静立墙角，你平安撑到了天亮。'
+      );
+    }, 1800);
+  });
+
+  window.addEventListener('resize', resizeRain);
+  // 自动尝试加载 ./assets/ 下的同名 PNG（缺失时静默保留 SVG 占位）
+  Object.entries(ASSETS).forEach(([key, cfg]) => loadAssetSlot(key, cfg.path));
+  resizeRain();
+  updateUnlockText();
+  renderMeters();
+  drawRain();
+  state.lastTime = performance.now();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
